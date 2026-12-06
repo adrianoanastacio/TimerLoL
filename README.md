@@ -29,6 +29,7 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 | `adc limpar` | volta pro texto da lane |
 | `nick Adriano` | define seu apelido no chat |
 | qualquer outra frase | vira mensagem no chat compartilhado |
+| `tetris` | abre um Tetris 1v1 nos dois PCs |
 | `ajuda` | mostra os comandos |
 
 ## Controles

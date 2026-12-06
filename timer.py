@@ -22,6 +22,7 @@ except ImportError:
     keyboard = None
 
 BASE = os.path.dirname(os.path.abspath(sys.argv[0]))
+sys.path.insert(0, BASE)
 CFG_PATH = os.path.join(BASE, "config.json")
 HASTES = [0, 10, 18, 20, 28, 38]
 BG = "#10141c"
@@ -63,6 +64,7 @@ class App:
         except Exception:
             self.nick = "eu"
         self.inbox = queue.Queue()
+        self.tet = None
         self.sala = self._get_sala()
         self.topic = "timerlol/" + self.sala
         n = len(self.cfg["linhas"])
@@ -258,6 +260,12 @@ class App:
             save_cfg(self.cfg)
             self.add_log(f"apelido: {self.nick}")
             return
+        if tok and tok[0] == "tetris":
+            seed = __import__("random").randrange(1 << 30)
+            self.open_tetris(seed)
+            self.send({"a": "tet", "k": "start", "seed": seed})
+            self.add_log("> tetris 1v1!")
+            return
         if tok and tok[0] in ("ajuda", "help", "?"):
             self.add_log("lane [cdbase|cdbota|cdruna|cdrunabota|300|x|campeão|limpar]")
             return
@@ -402,6 +410,13 @@ class App:
             return
         if m.get("id") == self.me:
             return
+        if m.get("a") == "tet":
+            if m.get("k") == "start":
+                self.open_tetris(int(m.get("seed", 0)))
+                self.add_log("< tetris 1v1!")
+            elif self.tet:
+                self.tet.on_msg(m)
+            return
         if m.get("a") == "chat":
             self.add_log(f"{str(m.get('n', '?'))[:12]}: {str(m.get('txt', ''))[:120]}")
             beep_msg()
@@ -432,6 +447,13 @@ class App:
             keyboard.add_hotkey(f"ctrl+shift+{i + 1}", lambda i=i: self.root.after(0, self.start, i))
         keyboard.add_hotkey("ctrl+shift+enter", lambda: self.root.after(0, self._focus_chat))
         keyboard.add_hotkey("ctrl+shift+q", lambda: self.root.after(0, self.quit))
+
+    def open_tetris(self, seed):
+        from tetris import Tetris
+        if self.tet:
+            self.tet.reset(seed)
+        else:
+            self.tet = Tetris(self, seed)
 
     def _focus_chat(self):
         self.root.focus_force()
