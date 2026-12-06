@@ -6,7 +6,7 @@ Minichat: "adc cdbota", "mid cdbase", "top 420", "jg" (inicia), "sup x" (cancela
 Atalhos globais: Ctrl+Shift+Enter = foca o chat | Ctrl+Shift+1..5 = inicia o timer daquela linha
 Arraste pela barrinha do topo para mover. Ctrl+Shift+Q = fechar.
 """
-import json, os, queue, sys, time, uuid, threading
+import json, os, queue, sys, time, uuid, threading, re, urllib.request
 import tkinter as tk
 
 try:
@@ -79,7 +79,9 @@ class App:
         bar.bind("<B1-Motion>", self._drag)
         bar.bind("<ButtonRelease-1>", self._drag_end)
 
-        self.imgs, self.time_lbl, self.haste_lbl = [], [], []
+        self.imgs, self.time_lbl, self.haste_lbl, self.icon_lbl = [], [], [], []
+        self.champs = None  # nome normalizado -> id do Data Dragon
+        self.dd_ver = None
         for i, linha in enumerate(self.cfg["linhas"]):
             row = tk.Frame(self.root, bg=BG)
             row.pack(anchor="w", padx=4, pady=2)
@@ -94,6 +96,7 @@ class App:
             if not img:
                 ic.configure(bg="#2a3446")
             ic.pack(side="left")
+            self.icon_lbl.append(ic)
             ic.bind("<Button-1>", lambda e, i=i: self.start(i))
             ic.bind("<Button-3>", lambda e, i=i: self.cancel(i))
             ic.bind("<MouseWheel>", lambda e, i=i: self.cycle_haste(i, 1 if e.delta > 0 else -1))
@@ -241,7 +244,7 @@ class App:
         nomes = [l.get("nome", str(i + 1)).lower() for i, l in enumerate(self.cfg["linhas"])]
         tok = txt.lower().split()
         if tok and tok[0] in ("ajuda", "help", "?"):
-            self.add_log("lane [cdbase|cdbota|cdruna|cdrunabota|300|x]")
+            self.add_log("lane [cdbase|cdbota|cdruna|cdrunabota|300|x|campeão|limpar]")
             return
         alvos = []
         if tok and tok[0] in ("todos", "all"):
@@ -261,17 +264,89 @@ class App:
             elif arg.isdigit():
                 self.cfg["linhas"][i]["cooldown"] = int(arg)
                 self._update_haste_lbl(i)
+            elif arg in ("limpar", "texto"):
+                self.set_icon(i, None)
             elif arg in ("x", "stop", "parar"):
                 self.cancel(i, broadcast=False)
             else:
-                self.add_log(f"? {txt}  (digite ajuda)")
-                return
+                self.load_champ(i, "".join(tok[1:]))
         self.add_log(("> " if broadcast else "< ") + txt)
         if broadcast:
             msg = {"a": "cmd", "txt": txt}
             if arg == "":
                 msg["r"] = {str(i): self.end[i] - time.time() for i in alvos}
             self.send(msg)
+
+    # ---------- ícones de campeão (Data Dragon oficial da Riot) ----------
+    DD = "https://ddragon.leagueoflegends.com"
+
+    @staticmethod
+    def _norm(t):
+        return re.sub(r"[^a-z0-9]", "", t.lower())
+
+    def _fetch_champs(self):
+        if self.champs is None:
+            with urllib.request.urlopen(self.DD + "/api/versions.json", timeout=10) as r:
+                self.dd_ver = json.load(r)[0]
+            url = f"{self.DD}/cdn/{self.dd_ver}/data/pt_BR/champion.json"
+            with urllib.request.urlopen(url, timeout=10) as r:
+                data = json.load(r)["data"]
+            m = {}
+            for cid, c in data.items():
+                m[self._norm(cid)] = cid
+                m[self._norm(c["name"])] = cid
+            self.champs = m
+        return self.champs
+
+    def _find_champ(self, q):
+        m = self._fetch_champs()
+        q = self._norm(q)
+        if q in m:
+            return m[q]
+        hits = {cid for k, cid in m.items() if k.startswith(q)}
+        if len(hits) == 1:
+            return hits.pop()
+        hits = hits or {cid for k, cid in m.items() if q in k}
+        return hits.pop() if len(hits) == 1 else None
+
+    def load_champ(self, i, q):
+        def work():
+            try:
+                cid = self._find_champ(q)
+                if not cid:
+                    self.root.after(0, self.add_log, f"? campeão '{q}'")
+                    return
+                cache = os.path.join(BASE, "icons", "cache")
+                os.makedirs(cache, exist_ok=True)
+                p = os.path.join(cache, cid + ".png")
+                if not os.path.exists(p):
+                    url = f"{self.DD}/cdn/{self.dd_ver}/img/champion/{cid}.png"
+                    urllib.request.urlretrieve(url, p)
+                self.root.after(0, self._apply_icon, i, p, cid)
+            except Exception as ex:
+                self.root.after(0, self.add_log, f"erro ícone: {ex.__class__.__name__}")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _apply_icon(self, i, path, cid):
+        try:
+            from PIL import Image, ImageTk
+            im = Image.open(path).convert("RGBA").resize((ICON, ICON), Image.LANCZOS)
+            img = ImageTk.PhotoImage(im)
+        except ImportError:
+            img = tk.PhotoImage(file=path)
+            f = max(1, img.width() // ICON)
+            img = img.subsample(f, f)
+        self.set_icon(i, img)
+        self.add_log(f"{self.cfg['linhas'][i].get('nome')} = {cid}")
+
+    def set_icon(self, i, img):
+        self.imgs[i] = img
+        lbl = self.icon_lbl[i]
+        if img:
+            lbl.configure(image=img, text="", width=ICON, height=ICON, bg=BG)
+        else:
+            lbl.configure(image="", text=self.cfg["linhas"][i].get("nome", str(i + 1)),
+                          width=4, height=2, bg="#2a3446")
 
     # ---------- rede ----------
     def _setup_mqtt(self):

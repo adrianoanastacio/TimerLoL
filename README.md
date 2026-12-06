@@ -25,6 +25,8 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 | `adc` | inicia o timer |
 | `adc x` | cancela |
 | `todos cdbase` | aplica em todos |
+| `adc jinx` | troca o ícone pelo campeão (qualquer nome, ex. `mid ahri`, `top mundo`, `jg lee`) |
+| `adc limpar` | volta pro texto da lane |
 | `ajuda` | mostra os comandos |
 
 ## Controles
