@@ -6,7 +6,7 @@ Minichat: "adc cdbota", "mid cdbase", "top 420", "jg" (inicia), "sup x" (cancela
 Atalhos globais: Ctrl+Shift+Enter = foca o chat | Ctrl+Shift+1..5 = inicia o timer daquela linha
 Arraste pela barrinha do topo para mover. Ctrl+Shift+Q = fechar.
 """
-import json, os, queue, sys, time, uuid, threading, re, urllib.request
+import json, os, queue, sys, time, uuid, threading, re, urllib.request, urllib.parse, urllib.error
 import tkinter as tk
 
 try:
@@ -260,6 +260,9 @@ class App:
             save_cfg(self.cfg)
             self.add_log(f"apelido: {self.nick}")
             return
+        if tok and tok[0] == "elo" and len(tok) > 1:
+            self.lookup_elo(txt.split(None, 1)[1])
+            return
         if tok and tok[0] == "tetris":
             seed = __import__("random").randrange(1 << 30)
             self.open_tetris(seed)
@@ -405,6 +408,10 @@ class App:
             pass
 
     def handle(self, m):
+        if "_elo" in m:
+            self.add_log(m["_elo"])
+            self.send({"a": "chat", "n": self.nick, "txt": m["_elo"]})
+            return
         if "_status" in m:
             self.status.configure(text=m["_status"])
             return
@@ -418,7 +425,7 @@ class App:
                 self.tet.on_msg(m)
             return
         if m.get("a") == "chat":
-            self.add_log(f"{str(m.get('n', '?'))[:12]}: {str(m.get('txt', ''))[:120]}")
+            self.add_log(f"{str(m.get('n', '?'))[:12]}: {str(m.get('txt', ''))[:160]}")
             beep_msg()
             return
         if m.get("a") == "cmd":
@@ -447,6 +454,54 @@ class App:
             keyboard.add_hotkey(f"ctrl+shift+{i + 1}", lambda i=i: self.root.after(0, self.start, i))
         keyboard.add_hotkey("ctrl+shift+enter", lambda: self.root.after(0, self._focus_chat))
         keyboard.add_hotkey("ctrl+shift+q", lambda: self.root.after(0, self.quit))
+
+    # ---------- elo (API oficial da Riot) ----------
+    TIERS = {"IRON": "Ferro", "BRONZE": "Bronze", "SILVER": "Prata", "GOLD": "Ouro",
+             "PLATINUM": "Platina", "EMERALD": "Esmeralda", "DIAMOND": "Diamante",
+             "MASTER": "Mestre", "GRANDMASTER": "Grão-Mestre", "CHALLENGER": "Desafiante"}
+    FILAS = {"RANKED_SOLO_5x5": "Solo/Duo", "RANKED_FLEX_SR": "Flex"}
+
+    def lookup_elo(self, riot_id):
+        p = os.path.join(BASE, "apikey.txt")
+        key = open(p, encoding="utf-8").read().strip() if os.path.exists(p) else ""
+        if not key:
+            self.add_log("falta a chave: crie apikey.txt (veja o README)")
+            return
+        if "#" not in riot_id:
+            self.add_log("use: elo Nome#TAG")
+            return
+        nome, tag = [x.strip() for x in riot_id.rsplit("#", 1)]
+        self.add_log(f"buscando {nome}#{tag}…")
+
+        def get(url):
+            req = urllib.request.Request(url, headers={"X-Riot-Token": key})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return json.load(r)
+
+        def work():
+            q = urllib.parse.quote
+            try:
+                acc = get(f"https://americas.api.riotgames.com/riot/account/v1/accounts/"
+                          f"by-riot-id/{q(nome)}/{q(tag)}")
+                ent = get(f"https://br1.api.riotgames.com/lol/league/v4/entries/by-puuid/{acc['puuid']}")
+                partes = []
+                for e in sorted(ent, key=lambda e: e["queueType"] != "RANKED_SOLO_5x5"):
+                    fila = self.FILAS.get(e["queueType"])
+                    if not fila:
+                        continue
+                    tier = self.TIERS.get(e["tier"], e["tier"])
+                    div = "" if e["tier"] in ("MASTER", "GRANDMASTER", "CHALLENGER") else " " + e["rank"]
+                    wr = round(100 * e["wins"] / max(1, e["wins"] + e["losses"]))
+                    partes.append(f"{fila}: {tier}{div} {e['leaguePoints']} PdL ({wr}% WR)")
+                res = f"{acc['gameName']}#{acc['tagLine']} — " + (" | ".join(partes) or "sem ranqueada")
+            except urllib.error.HTTPError as ex:
+                res = {404: f"{nome}#{tag} não encontrado", 401: "chave inválida",
+                       403: "chave vencida/inválida", 429: "muitas buscas, espere um pouco"}.get(
+                    ex.code, f"erro {ex.code}")
+            except Exception as ex:
+                res = f"erro: {ex.__class__.__name__}"
+            self.inbox.put({"_elo": res})
+        threading.Thread(target=work, daemon=True).start()
 
     def open_tetris(self, seed):
         from tetris import Tetris

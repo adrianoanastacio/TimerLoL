@@ -31,6 +31,7 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 | `adc limpar` | volta pro texto da lane |
 | `nick Adriano` | define seu apelido no chat |
 | qualquer outra frase | vira mensagem no chat compartilhado |
+| `elo Nome#TAG` | mostra o elo (Solo/Duo e Flex) no chat |
 | `tetris` | abre um Tetris 1v1 nos dois PCs |
 | `ajuda` | mostra os comandos |
 
@@ -41,3 +42,10 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 - Arraste pela barrinha do topo para mover
 
 Tempos base em `config.json` (`cooldown`, em segundos).
+
+## Chave da Riot (para o comando `elo`)
+1. Entre em https://developer.riotgames.com com sua conta do LoL.
+2. Copie a **Development API Key** (vale 24h) — ou peça uma **Personal API Key**, que não vence.
+3. Crie o arquivo `apikey.txt` dentro da pasta `TimerLoL-main` e cole a chave nele.
+
+Nunca suba essa chave pro GitHub (o `apikey.txt` já está no .gitignore).
