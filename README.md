@@ -12,6 +12,21 @@ Requer Python (python.org, marcar "Add Python to PATH"). Jogo em modo **Sem bord
 
 Na primeira vez ele pede o **código da sala** — use o mesmo nos dois PCs.
 
+## Minichat (caixa embaixo dos timers)
+Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
+
+| comando | efeito |
+|---|---|
+| `adc cdbota` | bota (haste 10) |
+| `mid cdruna` | runa (haste 18) |
+| `top cdrunabota` | runa + bota (haste 28) |
+| `jg cdbase` | sem haste |
+| `sup 420` | muda o tempo base |
+| `adc` | inicia o timer |
+| `adc x` | cancela |
+| `todos cdbase` | aplica em todos |
+| `ajuda` | mostra os comandos |
+
 ## Controles
 - Clique esquerdo: inicia/reinicia · clique direito: cancela
 - Roda do mouse: haste (0/10/18/20/28/38)

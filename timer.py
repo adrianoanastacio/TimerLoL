@@ -2,7 +2,8 @@
 Timer LoL - overlay sincronizado entre dois PCs.
 Clique esquerdo no ícone = inicia/reinicia | clique direito = cancela
 Roda do mouse no ícone = muda a haste (0/10/18/20/28/38)
-Atalhos globais: Ctrl+Shift+1..5 = inicia o timer daquela linha
+Minichat: "adc cdbota", "mid cdbase", "top 420", "jg" (inicia), "sup x" (cancela)
+Atalhos globais: Ctrl+Shift+Enter = foca o chat | Ctrl+Shift+1..5 = inicia o timer daquela linha
 Arraste pela barrinha do topo para mover. Ctrl+Shift+Q = fechar.
 """
 import json, os, queue, sys, time, uuid, threading
@@ -103,6 +104,17 @@ class App:
             self.haste_lbl.append(h)
             self._update_haste_lbl(i)
 
+        # ---- minichat ----
+        self.log = tk.Label(self.root, text="", bg=BG, fg="#c9d1d9", justify="left",
+                            anchor="w", font=("Consolas", 8))
+        self.log.pack(fill="x", padx=4)
+        self.lines = []
+        self.entry = tk.Entry(self.root, bg="#1d2533", fg="white", insertbackground="white",
+                              relief="flat", font=("Consolas", 10), width=18)
+        self.entry.pack(fill="x", padx=4, pady=(2, 0))
+        self.entry.bind("<Return>", self._on_enter)
+        self.entry.bind("<Escape>", lambda e: self.entry.delete(0, "end"))
+
         self.status = tk.Label(self.root, text="conectando…", bg=BG, fg="#6b7a90",
                                font=("Segoe UI", 7))
         self.status.pack(fill="x")
@@ -163,7 +175,8 @@ class App:
         base = self.cfg["linhas"][i]["cooldown"]
         txt = f"{base}s"
         if self.haste[i]:
-            txt += f"  ·  haste {self.haste[i]} → {self._dur(i):.0f}s"
+            nome = {10: "bota", 18: "runa", 28: "runa+bota"}.get(self.haste[i], f"haste {self.haste[i]}")
+            txt += f"  ·  {nome} → {self._dur(i):.0f}s"
         self.haste_lbl[i].configure(text=txt)
 
     def start(self, i, remaining=None, haste=None, broadcast=True):
@@ -207,6 +220,55 @@ class App:
             lbl.configure(text=f"{m}:{s:02d}", fg="#ff7b72" if rem <= 10 else "white")
         self.root.after(100, self.tick)
 
+    # ---------- minichat ----------
+    MODOS = {"cdbase": 0, "cdbota": 10, "cdruna": 18, "cdrunabota": 28}
+
+    def add_log(self, txt):
+        self.lines = (self.lines + [txt])[-4:]
+        self.log.configure(text="\n".join(self.lines))
+
+    def _on_enter(self, e=None):
+        txt = self.entry.get().strip()
+        self.entry.delete(0, "end")
+        if txt:
+            self.run_cmd(txt, broadcast=True)
+
+    def run_cmd(self, txt, broadcast):
+        nomes = [l.get("nome", str(i + 1)).lower() for i, l in enumerate(self.cfg["linhas"])]
+        tok = txt.lower().split()
+        if tok and tok[0] in ("ajuda", "help", "?"):
+            self.add_log("lane [cdbase|cdbota|cdruna|cdrunabota|300|x]")
+            return
+        alvos = []
+        if tok and tok[0] in ("todos", "all"):
+            alvos = list(range(len(nomes)))
+        elif tok and tok[0] in nomes:
+            alvos = [nomes.index(tok[0])]
+        if not alvos:
+            self.add_log(f"? {txt}  (digite ajuda)")
+            return
+        arg = tok[1] if len(tok) > 1 else ""
+        for i in alvos:
+            if arg == "":
+                self.start(i, broadcast=False)
+            elif arg in self.MODOS:
+                self.haste[i] = self.MODOS[arg]
+                self._update_haste_lbl(i)
+            elif arg.isdigit():
+                self.cfg["linhas"][i]["cooldown"] = int(arg)
+                self._update_haste_lbl(i)
+            elif arg in ("x", "stop", "parar"):
+                self.cancel(i, broadcast=False)
+            else:
+                self.add_log(f"? {txt}  (digite ajuda)")
+                return
+        self.add_log(("> " if broadcast else "< ") + txt)
+        if broadcast:
+            msg = {"a": "cmd", "txt": txt}
+            if arg == "":
+                msg["r"] = {str(i): self.end[i] - time.time() for i in alvos}
+            self.send(msg)
+
     # ---------- rede ----------
     def _setup_mqtt(self):
         try:
@@ -244,6 +306,13 @@ class App:
             return
         if m.get("id") == self.me:
             return
+        if m.get("a") == "cmd":
+            txt = str(m.get("txt", ""))[:60]
+            self.run_cmd(txt, broadcast=False)
+            for k, r in (m.get("r") or {}).items():
+                if k.isdigit() and int(k) < len(self.end):
+                    self.end[int(k)] = time.time() + float(r)
+            return
         i = m.get("s")
         if not isinstance(i, int) or not (0 <= i < len(self.end)):
             return
@@ -261,7 +330,12 @@ class App:
             return
         for i in range(len(self.end)):
             keyboard.add_hotkey(f"ctrl+shift+{i + 1}", lambda i=i: self.root.after(0, self.start, i))
+        keyboard.add_hotkey("ctrl+shift+enter", lambda: self.root.after(0, self._focus_chat))
         keyboard.add_hotkey("ctrl+shift+q", lambda: self.root.after(0, self.quit))
+
+    def _focus_chat(self):
+        self.root.focus_force()
+        self.entry.focus_set()
 
     def quit(self):
         try:
