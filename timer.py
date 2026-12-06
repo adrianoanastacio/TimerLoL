@@ -71,6 +71,10 @@ class App:
         bar = tk.Label(self.root, text="⠿ ⠿ ⠿", bg="#1d2533", fg="#6b7a90",
                        font=("Segoe UI", 8), cursor="fleur")
         bar.pack(fill="x")
+        fechar = tk.Label(bar, text="✕", bg="#1d2533", fg="#ff7b72",
+                          font=("Segoe UI", 9, "bold"), cursor="hand2")
+        fechar.place(relx=1.0, x=-4, rely=0.5, anchor="e")
+        fechar.bind("<Button-1>", lambda e: self.quit())
         bar.bind("<ButtonPress-1>", self._drag_start)
         bar.bind("<B1-Motion>", self._drag)
         bar.bind("<ButtonRelease-1>", self._drag_end)
