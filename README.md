@@ -2,11 +2,13 @@
 
 Timer de feitiços sobreposto ao jogo (TOP, JG, MID, ADC, SUP), sincronizado entre dois PCs.
 
-## Instalar e abrir (PowerShell)
+## Instalar (PowerShell, uma vez só)
 
 ```powershell
-iwr https://github.com/adrianoanastacio/TimerLoL/archive/refs/heads/main.zip -OutFile $env:TEMP\t.zip; Expand-Archive $env:TEMP\t.zip $HOME\Desktop -Force; cd $HOME\Desktop\TimerLoL-main; pip install paho-mqtt keyboard pillow; start pythonw timer.py
+irm https://raw.githubusercontent.com/adrianoanastacio/TimerLoL/main/install.ps1 | iex
 ```
+
+Isso cria o atalho **TimerLoL** na Área de Trabalho. Depois é só dar dois cliques nele — ele já baixa a versão mais nova e abre.
 
 Requer Python (python.org, marcar "Add Python to PATH"). Jogo em modo **Sem bordas**.
 
