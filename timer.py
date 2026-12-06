@@ -1,0 +1,278 @@
+"""
+Timer LoL - overlay sincronizado entre dois PCs.
+Clique esquerdo no ícone = inicia/reinicia | clique direito = cancela
+Roda do mouse no ícone = muda a haste (0/10/18/20/28/38)
+Atalhos globais: Ctrl+Shift+1..5 = inicia o timer daquela linha
+Arraste pela barrinha do topo para mover. Ctrl+Shift+Q = fechar.
+"""
+import json, os, queue, sys, time, uuid, threading
+import tkinter as tk
+
+try:
+    import winsound
+except ImportError:
+    winsound = None
+
+import paho.mqtt.client as mqtt
+
+try:
+    import keyboard  # atalhos globais (funcionam com o jogo em foco)
+except ImportError:
+    keyboard = None
+
+BASE = os.path.dirname(os.path.abspath(sys.argv[0]))
+CFG_PATH = os.path.join(BASE, "config.json")
+HASTES = [0, 10, 18, 20, 28, 38]
+BG = "#10141c"
+ICON = 44
+
+
+def load_cfg():
+    with open(CFG_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_cfg(cfg):
+    with open(CFG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+
+def cooldown(base, haste):
+    return base * 100 / (100 + haste)
+
+
+def beep():
+    if winsound:
+        threading.Thread(
+            target=lambda: (winsound.Beep(880, 120), winsound.Beep(1320, 180)),
+            daemon=True).start()
+
+
+class App:
+    def __init__(self):
+        self.cfg = load_cfg()
+        self.me = uuid.uuid4().hex
+        self.inbox = queue.Queue()
+        self.sala = self._get_sala()
+        self.topic = "timerlol/" + self.sala
+        n = len(self.cfg["linhas"])
+        self.end = [None] * n
+        self.haste = [0] * n
+
+        self.root = tk.Tk()
+        self.root.overrideredirect(True)
+        self.root.attributes("-topmost", True)
+        self.root.attributes("-alpha", self.cfg.get("opacidade", 0.85))
+        self.root.configure(bg=BG)
+        x, y = self.cfg.get("posicao", [20, 200])
+        self.root.geometry(f"+{x}+{y}")
+
+        bar = tk.Label(self.root, text="⠿ ⠿ ⠿", bg="#1d2533", fg="#6b7a90",
+                       font=("Segoe UI", 8), cursor="fleur")
+        bar.pack(fill="x")
+        bar.bind("<ButtonPress-1>", self._drag_start)
+        bar.bind("<B1-Motion>", self._drag)
+        bar.bind("<ButtonRelease-1>", self._drag_end)
+
+        self.imgs, self.time_lbl, self.haste_lbl = [], [], []
+        for i, linha in enumerate(self.cfg["linhas"]):
+            row = tk.Frame(self.root, bg=BG)
+            row.pack(anchor="w", padx=4, pady=2)
+            img = self._load_icon(linha.get("icone"))
+            self.imgs.append(img)
+            ic = tk.Label(row, bg=BG, cursor="hand2",
+                          image=img if img else "",
+                          text="" if img else linha.get("nome", str(i + 1)),
+                          width=ICON if img else 4, height=ICON if img else 2,
+                          fg="white", font=("Segoe UI", 11, "bold"),
+                          relief="flat")
+            if not img:
+                ic.configure(bg="#2a3446")
+            ic.pack(side="left")
+            ic.bind("<Button-1>", lambda e, i=i: self.start(i))
+            ic.bind("<Button-3>", lambda e, i=i: self.cancel(i))
+            ic.bind("<MouseWheel>", lambda e, i=i: self.cycle_haste(i, 1 if e.delta > 0 else -1))
+            col = tk.Frame(row, bg=BG)
+            col.pack(side="left", padx=6)
+            t = tk.Label(col, text="pronto", bg=BG, fg="#7ee787",
+                         font=("Consolas", 16, "bold"), width=6, anchor="w")
+            t.pack(anchor="w")
+            h = tk.Label(col, text="", bg=BG, fg="#8b97a8", font=("Segoe UI", 8), anchor="w")
+            h.pack(anchor="w")
+            self.time_lbl.append(t)
+            self.haste_lbl.append(h)
+            self._update_haste_lbl(i)
+
+        self.status = tk.Label(self.root, text="conectando…", bg=BG, fg="#6b7a90",
+                               font=("Segoe UI", 7))
+        self.status.pack(fill="x")
+
+        self._setup_mqtt()
+        self._setup_hotkeys()
+        self.root.after(100, self.tick)
+
+    # ---------- sala (fica só neste PC, fora do GitHub) ----------
+    def _get_sala(self):
+        p = os.path.join(BASE, "sala.txt")
+        if os.path.exists(p):
+            v = open(p, encoding="utf-8").read().strip()
+            if v:
+                return v
+        from tkinter import simpledialog
+        r = tk.Tk(); r.withdraw()
+        v = simpledialog.askstring("Timer LoL", "Código da sala (o mesmo nos dois PCs):", parent=r)
+        r.destroy()
+        if not v:
+            sys.exit(0)
+        v = v.strip()
+        open(p, "w", encoding="utf-8").write(v)
+        return v
+
+    # ---------- ícones ----------
+    def _load_icon(self, name):
+        if not name:
+            return None
+        path = os.path.join(BASE, "icons", name)
+        if not os.path.exists(path):
+            return None
+        try:
+            from PIL import Image, ImageTk
+            im = Image.open(path).convert("RGBA").resize((ICON, ICON), Image.LANCZOS)
+            return ImageTk.PhotoImage(im)
+        except ImportError:
+            img = tk.PhotoImage(file=path)
+            f = max(1, img.width() // ICON)
+            return img.subsample(f, f)
+
+    # ---------- arrastar ----------
+    def _drag_start(self, e):
+        self._dx, self._dy = e.x_root - self.root.winfo_x(), e.y_root - self.root.winfo_y()
+
+    def _drag(self, e):
+        self.root.geometry(f"+{e.x_root - self._dx}+{e.y_root - self._dy}")
+
+    def _drag_end(self, e):
+        self.cfg["posicao"] = [self.root.winfo_x(), self.root.winfo_y()]
+        save_cfg(self.cfg)
+
+    # ---------- lógica ----------
+    def _dur(self, i):
+        return cooldown(self.cfg["linhas"][i]["cooldown"], self.haste[i])
+
+    def _update_haste_lbl(self, i):
+        base = self.cfg["linhas"][i]["cooldown"]
+        txt = f"{base}s"
+        if self.haste[i]:
+            txt += f"  ·  haste {self.haste[i]} → {self._dur(i):.0f}s"
+        self.haste_lbl[i].configure(text=txt)
+
+    def start(self, i, remaining=None, haste=None, broadcast=True):
+        if haste is not None:
+            self.haste[i] = haste
+            self._update_haste_lbl(i)
+        if remaining is None:
+            remaining = self._dur(i)
+        self.end[i] = time.time() + remaining
+        if broadcast:
+            self.send({"a": "start", "s": i, "r": remaining, "h": self.haste[i]})
+
+    def cancel(self, i, broadcast=True):
+        self.end[i] = None
+        if broadcast:
+            self.send({"a": "cancel", "s": i})
+
+    def cycle_haste(self, i, step, broadcast=True):
+        k = HASTES.index(self.haste[i]) if self.haste[i] in HASTES else 0
+        self.haste[i] = HASTES[(k + step) % len(HASTES)]
+        self._update_haste_lbl(i)
+        if broadcast:
+            self.send({"a": "haste", "s": i, "h": self.haste[i]})
+
+    def tick(self):
+        while not self.inbox.empty():
+            self.handle(self.inbox.get())
+        now = time.time()
+        for i, end in enumerate(self.end):
+            lbl = self.time_lbl[i]
+            if end is None:
+                lbl.configure(text="pronto", fg="#7ee787")
+                continue
+            rem = end - now
+            if rem <= 0:
+                self.end[i] = None
+                beep()
+                lbl.configure(text="pronto", fg="#7ee787")
+                continue
+            m, s = divmod(int(rem + 0.999), 60)
+            lbl.configure(text=f"{m}:{s:02d}", fg="#ff7b72" if rem <= 10 else "white")
+        self.root.after(100, self.tick)
+
+    # ---------- rede ----------
+    def _setup_mqtt(self):
+        try:
+            self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        except AttributeError:
+            self.client = mqtt.Client()
+        self.client.on_connect = self._on_connect
+        self.client.on_disconnect = lambda *a: self.inbox.put({"_status": "desconectado… tentando de novo"})
+        self.client.on_message = self._on_message
+        self.client.reconnect_delay_set(1, 10)
+        self.client.connect_async(self.cfg.get("broker", "broker.hivemq.com"), 1883, 30)
+        self.client.loop_start()
+
+    def _on_connect(self, client, *a):
+        client.subscribe(self.topic)
+        self.inbox.put({"_status": f"sala: {self.sala} ✓"})
+
+    def _on_message(self, client, userdata, msg):
+        try:
+            self.inbox.put(json.loads(msg.payload.decode()))
+        except Exception:
+            pass
+
+    def send(self, data):
+        data["id"] = self.me
+        data["t"] = time.time()
+        try:
+            self.client.publish(self.topic, json.dumps(data))
+        except Exception:
+            pass
+
+    def handle(self, m):
+        if "_status" in m:
+            self.status.configure(text=m["_status"])
+            return
+        if m.get("id") == self.me:
+            return
+        i = m.get("s")
+        if not isinstance(i, int) or not (0 <= i < len(self.end)):
+            return
+        if m["a"] == "start":
+            self.start(i, remaining=float(m["r"]), haste=m.get("h", 0), broadcast=False)
+        elif m["a"] == "cancel":
+            self.cancel(i, broadcast=False)
+        elif m["a"] == "haste":
+            self.haste[i] = m.get("h", 0)
+            self._update_haste_lbl(i)
+
+    # ---------- atalhos ----------
+    def _setup_hotkeys(self):
+        if not keyboard:
+            return
+        for i in range(len(self.end)):
+            keyboard.add_hotkey(f"ctrl+shift+{i + 1}", lambda i=i: self.root.after(0, self.start, i))
+        keyboard.add_hotkey("ctrl+shift+q", lambda: self.root.after(0, self.quit))
+
+    def quit(self):
+        try:
+            self.client.loop_stop()
+        except Exception:
+            pass
+        self.root.destroy()
+
+    def run(self):
+        self.root.mainloop()
+
+
+if __name__ == "__main__":
+    App().run()

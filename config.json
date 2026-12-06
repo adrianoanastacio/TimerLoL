@@ -1,0 +1,31 @@
+{
+  "broker": "broker.hivemq.com",
+  "opacidade": 0.85,
+  "linhas": [
+    {
+      "nome": "TOP",
+      "cooldown": 300,
+      "icone": null
+    },
+    {
+      "nome": "JG",
+      "cooldown": 300,
+      "icone": null
+    },
+    {
+      "nome": "MID",
+      "cooldown": 300,
+      "icone": null
+    },
+    {
+      "nome": "ADC",
+      "cooldown": 300,
+      "icone": null
+    },
+    {
+      "nome": "SUP",
+      "cooldown": 300,
+      "icone": null
+    }
+  ]
+}

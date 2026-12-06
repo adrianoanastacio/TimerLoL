@@ -1,0 +1,20 @@
+TIMER LOL - como usar
+
+1) Instale o Python (python.org) marcando "Add Python to PATH".
+2) Rode instalar.bat (uma vez só).
+3) (Opcional) Os nomes TOP, JG, MID, ADC, SUP ficam no config.json, campo "nome".
+4) Rode iniciar.bat. Faça igual no outro PC, com a MESMA pasta e o MESMO config.json.
+
+No jogo use "Sem bordas" (Borderless).
+
+Controles:
+- Clique esquerdo no ícone: inicia/reinicia o timer
+- Clique direito: cancela
+- Roda do mouse no ícone: muda a haste (0/10/18/20/28/38)
+- Ctrl+Shift+1 a 5: inicia o timer da linha (funciona dentro do jogo)
+- Ctrl+Shift+Q: fecha
+- Arraste pela barrinha do topo para mover
+
+config.json:
+- "cooldown" de cada linha = tempo base em segundos (420, 300, 240, 180, 90, 20)
+- "sala" = código que liga os dois PCs. Tem que ser igual nos dois.
