@@ -27,6 +27,8 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 | `todos cdbase` | aplica em todos |
 | `adc jinx` | troca o ícone pelo campeão (qualquer nome, ex. `mid ahri`, `top mundo`, `jg lee`) |
 | `adc limpar` | volta pro texto da lane |
+| `nick Adriano` | define seu apelido no chat |
+| qualquer outra frase | vira mensagem no chat compartilhado |
 | `ajuda` | mostra os comandos |
 
 ## Controles

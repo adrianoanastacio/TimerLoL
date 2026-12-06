@@ -49,10 +49,19 @@ def beep():
             daemon=True).start()
 
 
+def beep_msg():
+    if winsound:
+        threading.Thread(target=lambda: winsound.Beep(660, 60), daemon=True).start()
+
+
 class App:
     def __init__(self):
         self.cfg = load_cfg()
         self.me = uuid.uuid4().hex
+        try:
+            self.nick = self.cfg.get("apelido") or os.getlogin()
+        except Exception:
+            self.nick = "eu"
         self.inbox = queue.Queue()
         self.sala = self._get_sala()
         self.topic = "timerlol/" + self.sala
@@ -113,7 +122,7 @@ class App:
 
         # ---- minichat ----
         self.log = tk.Label(self.root, text="", bg=BG, fg="#c9d1d9", justify="left",
-                            anchor="w", font=("Consolas", 8))
+                            anchor="w", font=("Consolas", 8), wraplength=190)
         self.log.pack(fill="x", padx=4)
         self.lines = []
         self.entry = tk.Entry(self.root, bg="#1d2533", fg="white", insertbackground="white",
@@ -231,7 +240,7 @@ class App:
     MODOS = {"cdbase": 0, "cdbota": 10, "cdruna": 18, "cdrunabota": 28}
 
     def add_log(self, txt):
-        self.lines = (self.lines + [txt])[-4:]
+        self.lines = (self.lines + [txt])[-7:]
         self.log.configure(text="\n".join(self.lines))
 
     def _on_enter(self, e=None):
@@ -243,6 +252,12 @@ class App:
     def run_cmd(self, txt, broadcast):
         nomes = [l.get("nome", str(i + 1)).lower() for i, l in enumerate(self.cfg["linhas"])]
         tok = txt.lower().split()
+        if tok and tok[0] == "nick" and len(tok) > 1:
+            self.nick = txt.split(None, 1)[1][:12]
+            self.cfg["apelido"] = self.nick
+            save_cfg(self.cfg)
+            self.add_log(f"apelido: {self.nick}")
+            return
         if tok and tok[0] in ("ajuda", "help", "?"):
             self.add_log("lane [cdbase|cdbota|cdruna|cdrunabota|300|x|campeão|limpar]")
             return
@@ -252,7 +267,9 @@ class App:
         elif tok and tok[0] in nomes:
             alvos = [nomes.index(tok[0])]
         if not alvos:
-            self.add_log(f"? {txt}  (digite ajuda)")
+            if broadcast:
+                self.add_log(f"{self.nick}: {txt}")
+                self.send({"a": "chat", "n": self.nick, "txt": txt})
             return
         arg = tok[1] if len(tok) > 1 else ""
         for i in alvos:
@@ -384,6 +401,10 @@ class App:
             self.status.configure(text=m["_status"])
             return
         if m.get("id") == self.me:
+            return
+        if m.get("a") == "chat":
+            self.add_log(f"{str(m.get('n', '?'))[:12]}: {str(m.get('txt', ''))[:120]}")
+            beep_msg()
             return
         if m.get("a") == "cmd":
             txt = str(m.get("txt", ""))[:60]
