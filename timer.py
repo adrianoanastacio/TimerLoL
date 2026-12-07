@@ -542,7 +542,7 @@ class App:
         self.add_log(f"buscando {nome}#{tag}…")
 
         def get(url):
-            req = urllib.request.Request(url, headers={"X-Riot-Token": key})
+            req = urllib.request.Request(url, headers={"X-Riot-Token": key, "User-Agent": "Mozilla/5.0 TimerLoL", "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=10) as r:
                 return json.load(r)
 
