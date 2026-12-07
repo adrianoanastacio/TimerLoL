@@ -97,6 +97,8 @@ class Pong:
         self.win.after(16, self.loop)
 
     def physics(self, dt, now):
+        if self.result:
+            return
         if self.vx == 0 and now >= self.serve_at:
             ang = random.uniform(-0.6, 0.6)
             self.vx = self.serve_dir * BALL_V0
