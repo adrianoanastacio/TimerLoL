@@ -76,6 +76,7 @@ class App:
             self.nick = "eu"
         self.inbox = queue.Queue()
         self.tet = None
+        self.pong = None
         self.sala = self._get_sala()
         self.topic = "timerlol/" + self.sala
         n = len(self.cfg["linhas"])
@@ -324,6 +325,11 @@ class App:
         if tok and tok[0] == "elo" and len(tok) > 1:
             self.lookup_elo(txt.split(None, 1)[1])
             return
+        if tok and tok[0] == "pong":
+            self.open_pong(host=True)
+            self.send({"a": "pong", "k": "start"})
+            self.add_log("> pong 1v1!")
+            return
         if tok and tok[0] == "tetris":
             seed = __import__("random").randrange(1 << 30)
             self.open_tetris(seed)
@@ -485,6 +491,13 @@ class App:
             return
         if m.get("id") == self.me:
             return
+        if m.get("a") == "pong":
+            if m.get("k") == "start":
+                self.open_pong(host=False)
+                self.add_log("< pong 1v1!")
+            elif self.pong:
+                self.pong.on_msg(m)
+            return
         if m.get("a") == "tet":
             if m.get("k") == "start":
                 self.open_tetris(int(m.get("seed", 0)))
@@ -572,6 +585,13 @@ class App:
                 res = f"erro: {ex.__class__.__name__}"
             self.inbox.put({"_elo": res})
         threading.Thread(target=work, daemon=True).start()
+
+    def open_pong(self, host):
+        from pong import Pong
+        if self.pong:
+            self.pong.closed = True
+            self.pong.win.destroy()
+        self.pong = Pong(self, host)
 
     def open_tetris(self, seed):
         from tetris import Tetris
