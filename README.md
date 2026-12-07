@@ -35,6 +35,7 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 | qualquer outra frase | vira mensagem no chat compartilhado |
 | `elo Nome#TAG` | mostra o elo (Solo/Duo e Flex) no chat |
 | `tamanho 150` | muda o tamanho da janela (60 a 250%) — ou arraste o ◢ no canto |
+| `tanques` | abre um jogo de tanques 1v1 estilo Combat |
 | `pong` | abre um Pong 1v1 (quem digita fica na esquerda) |
 | `tetris` | abre um Tetris 1v1 nos dois PCs |
 | `ajuda` | mostra os comandos |
