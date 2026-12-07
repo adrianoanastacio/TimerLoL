@@ -25,6 +25,8 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 | `jg cdbase` | sem haste |
 | `sup 420` | muda o tempo base |
 | `adc` | inicia o timer |
+| `adc -10` | tira 10s do timer (marcou atrasado). Se não estiver rodando, inicia já descontando |
+| `adc +5` | adiciona 5s ao timer |
 | `adc x` | cancela |
 | `todos cdbase` | aplica em todos |
 | `adc jinx` | troca o ícone pelo campeão (qualquer nome, ex. `mid ahri`, `top mundo`, `jg lee`) |

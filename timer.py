@@ -270,7 +270,7 @@ class App:
             self.add_log("> tetris 1v1!")
             return
         if tok and tok[0] in ("ajuda", "help", "?"):
-            self.add_log("lane [cdbase|cdbota|cdruna|cdrunabota|300|x|campeão|limpar]")
+            self.add_log("lane [cdbase|cdbota|cdruna|cdrunabota|300|-10|+5|x|campeão|limpar]")
             return
         alvos = []
         if tok and tok[0] in ("todos", "all"):
@@ -289,6 +289,11 @@ class App:
             elif arg in self.MODOS:
                 self.haste[i] = self.MODOS[arg]
                 self._update_haste_lbl(i)
+            elif re.fullmatch(r"[+-]\d+", arg):
+                d = int(arg)
+                if self.end[i] is None:          # não estava rodando: inicia já descontando
+                    self.end[i] = time.time() + self._dur(i)
+                self.end[i] += d
             elif arg.isdigit():
                 self.cfg["linhas"][i]["cooldown"] = int(arg)
                 self._update_haste_lbl(i)
