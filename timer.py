@@ -531,7 +531,7 @@ class App:
 
     def lookup_elo(self, riot_id):
         p = os.path.join(BASE, "apikey.txt")
-        key = open(p, encoding="utf-8").read().strip() if os.path.exists(p) else ""
+        key = re.sub(r"[^A-Za-z0-9-]", "", open(p, encoding="utf-8-sig", errors="ignore").read()) if os.path.exists(p) else ""
         if not key:
             self.add_log("falta a chave: crie apikey.txt (veja o README)")
             return
@@ -548,9 +548,11 @@ class App:
 
         def work():
             q = urllib.parse.quote
+            etapa = "conta"
             try:
                 acc = get(f"https://americas.api.riotgames.com/riot/account/v1/accounts/"
                           f"by-riot-id/{q(nome)}/{q(tag)}")
+                etapa = "elo"
                 ent = get(f"https://br1.api.riotgames.com/lol/league/v4/entries/by-puuid/{acc['puuid']}")
                 partes = []
                 for e in sorted(ent, key=lambda e: e["queueType"] != "RANKED_SOLO_5x5"):
@@ -565,7 +567,7 @@ class App:
             except urllib.error.HTTPError as ex:
                 res = {404: f"{nome}#{tag} não encontrado", 401: "chave inválida",
                        403: "chave vencida/inválida", 429: "muitas buscas, espere um pouco"}.get(
-                    ex.code, f"erro {ex.code}")
+                    ex.code, f"erro {ex.code}") + f" [{etapa}, chave {key[:10]}…{key[-4:]}]"
             except Exception as ex:
                 res = f"erro: {ex.__class__.__name__}"
             self.inbox.put({"_elo": res})
