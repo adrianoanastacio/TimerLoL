@@ -17,6 +17,8 @@ SHAPES = [
     [[6, 0, 0], [6, 6, 6]],     # J
     [[0, 0, 7], [7, 7, 7]],     # L
 ]
+PANEL = 90      # coluna do "guardar" e "próxima"
+PC = 16         # célula das miniaturas
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}
 BG = "#10141c"
 
@@ -33,16 +35,18 @@ class Tetris:
         self.win.configure(bg=BG)
         self.win.attributes("-topmost", True)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
-        self.cv = tk.Canvas(self.win, width=W * C + 30 + W * OC + 10, height=H * C + 10,
+        self.cv = tk.Canvas(self.win, width=W * C + 30 + PANEL + W * OC + 10, height=H * C + 10,
                             bg=BG, highlightthickness=0)
         self.cv.pack(padx=8, pady=8)
         self.info = tk.Label(self.win, bg=BG, fg="white", font=("Consolas", 10), justify="left")
         self.info.pack(anchor="w", padx=8)
         tk.Label(self.win, bg=BG, fg="#6b7a90", font=("Segoe UI", 8),
-                 text="← → mover · ↑ girar · ↓ descer · Espaço cair · R revanche").pack(pady=(0, 6))
+                 text="← → mover · ↑ girar · ↓ descer · Espaço cair · C/Shift guardar · R revanche").pack(pady=(0, 6))
         for k, f in (("<Left>", lambda e: self.move(-1)), ("<Right>", lambda e: self.move(1)),
                      ("<Down>", lambda e: self.soft()), ("<Up>", lambda e: self.rotate()),
-                     ("<space>", lambda e: self.hard()), ("<r>", lambda e: self.rematch()),
+                     ("<space>", lambda e: self.hard()), ("<c>", lambda e: self.hold()),
+                     ("<C>", lambda e: self.hold()), ("<Shift_L>", lambda e: self.hold()),
+                     ("<Shift_R>", lambda e: self.hold()), ("<r>", lambda e: self.rematch()),
                      ("<R>", lambda e: self.rematch())):
             self.win.bind(k, f)
         self._job = None
@@ -54,7 +58,9 @@ class Tetris:
         if self._job:
             self.win.after_cancel(self._job)
         self.rng = random.Random(seed)   # mesma sequência de peças nos dois PCs
-        self.bag = []
+        self.queue = []
+        self.held = None
+        self.can_hold = True
         self.board = [[0] * W for _ in range(H)]
         self.opp = "0" * (W * H)
         self.opp_score = 0
@@ -80,13 +86,19 @@ class Tetris:
             self.sync()
 
     def next_piece(self):
-        if not self.bag:
-            self.bag = list(range(1, 8))
-            self.rng.shuffle(self.bag)
-        return self.bag.pop()
+        while len(self.queue) < 2:
+            bag = list(range(1, 8))
+            self.rng.shuffle(bag)
+            self.queue += bag
+        return self.queue.pop(0)
 
-    def spawn(self):
-        self.p = SHAPES[self.next_piece()]
+    def spawn(self, pid=None):
+        self.pid = pid or self.next_piece()
+        if not self.queue:
+            bag = list(range(1, 8))
+            self.rng.shuffle(bag)
+            self.queue += bag
+        self.p = SHAPES[self.pid]
         self.px = W // 2 - len(self.p[0]) // 2
         self.py = 0
         if self.hit(self.p, self.px, self.py):
@@ -116,6 +128,18 @@ class Tetris:
                 self.p, self.px = s, self.px + kick
                 self.draw()
                 return
+
+    def hold(self):
+        if not self.alive or not self.can_hold:
+            return
+        self.can_hold = False
+        if self.held is None:
+            self.held = self.pid
+            self.spawn()
+        else:
+            self.held, pid = self.pid, self.held
+            self.spawn(pid)
+        self.draw()
 
     def soft(self):
         if self.alive:
@@ -166,6 +190,7 @@ class Tetris:
         if self.pending:
             self.add_garbage(self.pending)
             self.pending = 0
+        self.can_hold = True
         self.spawn()
         self.draw()
 
@@ -247,8 +272,22 @@ class Tetris:
             h = min(self.pending, H) * C
             cv.create_rectangle(ox + W * C + 6, oy + H * C - h, ox + W * C + 12, oy + H * C,
                                 fill="#ff4d4d", outline="")
+        # guardar / próxima
+        px = ox + W * C + 22
+        for titulo, pid, y0, apagado in (("GUARDADA", self.held, oy, not self.can_hold),
+                                          ("PRÓXIMA", self.queue[0] if self.queue else None, oy + 90, False)):
+            cv.create_text(px, y0, anchor="nw", fill="#8b97a8", font=("Segoe UI", 8), text=titulo)
+            cv.create_rectangle(px, y0 + 14, px + 4 * PC + 8, y0 + 14 + 3 * PC + 8, outline="#2a3446")
+            if pid:
+                s = SHAPES[pid]
+                bx = px + 4 + (4 - len(s[0])) * PC / 2
+                by = y0 + 18 + (3 - len(s)) * PC / 2
+                for r, row in enumerate(s):
+                    for c, v in enumerate(row):
+                        if v:
+                            self.cell(bx + c * PC, by + r * PC, PC, "#4a5568" if apagado else COLORS[v])
         # adversário
-        ax = ox + W * C + 30
+        ax = ox + W * C + 30 + PANEL
         cv.create_text(ax, oy, anchor="nw", fill="#8b97a8", font=("Segoe UI", 8),
                        text=f"adversário  {self.opp_score}")
         ay = oy + 16
