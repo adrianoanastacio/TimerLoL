@@ -34,6 +34,7 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 | `nick Adriano` | define seu apelido no chat |
 | qualquer outra frase | vira mensagem no chat compartilhado |
 | `elo Nome#TAG` | mostra o elo (Solo/Duo e Flex) no chat |
+| `tamanho 150` | muda o tamanho da janela (60 a 250%) — ou arraste o ◢ no canto |
 | `tetris` | abre um Tetris 1v1 nos dois PCs |
 | `ajuda` | mostra os comandos |
 

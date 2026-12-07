@@ -3,3 +3,4 @@ posicao.json
 __pycache__/
 icons/cache/
 apikey.txt
+local.json

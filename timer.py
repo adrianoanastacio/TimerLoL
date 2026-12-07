@@ -8,6 +8,7 @@ Arraste pela barrinha do topo para mover. Ctrl+Shift+Q = fechar.
 """
 import json, os, queue, sys, time, uuid, threading, re, urllib.request, urllib.parse, urllib.error
 import tkinter as tk
+import tkinter.font as tkfont
 
 try:
     import winsound
@@ -29,14 +30,24 @@ BG = "#10141c"
 ICON = 44
 
 
+LOCAL_PATH = os.path.join(BASE, "local.json")   # preferências deste PC (não vão pro GitHub)
+LOCAL_KEYS = ("apelido", "escala", "posicao")
+
+
 def load_cfg():
     with open(CFG_PATH, encoding="utf-8") as f:
-        return json.load(f)
+        cfg = json.load(f)
+    try:
+        with open(LOCAL_PATH, encoding="utf-8") as f:
+            cfg.update(json.load(f))
+    except Exception:
+        pass
+    return cfg
 
 
 def save_cfg(cfg):
-    with open(CFG_PATH, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    with open(LOCAL_PATH, "w", encoding="utf-8") as f:
+        json.dump({k: cfg[k] for k in LOCAL_KEYS if k in cfg}, f, indent=2, ensure_ascii=False)
 
 
 def cooldown(base, haste):
@@ -76,14 +87,18 @@ class App:
         self.root.attributes("-topmost", True)
         self.root.attributes("-alpha", self.cfg.get("opacidade", 0.85))
         self.root.configure(bg=BG)
+        self.scale = float(self.cfg.get("escala", 1.0))
+        self.F = {k: tkfont.Font(self.root, family=f, size=s, weight=w) for k, (f, s, w) in self.FONTS.items()}
+        self._apply_font_sizes()
+        self.icon_path = [None] * n
         x, y = self.cfg.get("posicao", [20, 200])
         self.root.geometry(f"+{x}+{y}")
 
         bar = tk.Label(self.root, text="⠿ ⠿ ⠿", bg="#1d2533", fg="#6b7a90",
-                       font=("Segoe UI", 8), cursor="fleur")
+                       font=self.F["bar"], cursor="fleur")
         bar.pack(fill="x")
         fechar = tk.Label(bar, text="✕", bg="#1d2533", fg="#ff7b72",
-                          font=("Segoe UI", 9, "bold"), cursor="hand2")
+                          font=self.F["x"], cursor="hand2")
         fechar.place(relx=1.0, x=-4, rely=0.5, anchor="e")
         fechar.bind("<Button-1>", lambda e: self.quit())
         bar.bind("<ButtonPress-1>", self._drag_start)
@@ -101,8 +116,8 @@ class App:
             ic = tk.Label(row, bg=BG, cursor="hand2",
                           image=img if img else "",
                           text="" if img else linha.get("nome", str(i + 1)),
-                          width=ICON if img else 4, height=ICON if img else 2,
-                          fg="white", font=("Segoe UI", 11, "bold"),
+                          width=self.icon_px if img else 4, height=self.icon_px if img else 2,
+                          fg="white", font=self.F["lane"],
                           relief="flat")
             if not img:
                 ic.configure(bg="#2a3446")
@@ -114,9 +129,9 @@ class App:
             col = tk.Frame(row, bg=BG)
             col.pack(side="left", padx=6)
             t = tk.Label(col, text="pronto", bg=BG, fg="#7ee787",
-                         font=("Consolas", 16, "bold"), width=6, anchor="w")
+                         font=self.F["time"], width=6, anchor="w")
             t.pack(anchor="w")
-            h = tk.Label(col, text="", bg=BG, fg="#8b97a8", font=("Segoe UI", 8), anchor="w")
+            h = tk.Label(col, text="", bg=BG, fg="#8b97a8", font=self.F["small"], anchor="w")
             h.pack(anchor="w")
             self.time_lbl.append(t)
             self.haste_lbl.append(h)
@@ -124,18 +139,24 @@ class App:
 
         # ---- minichat ----
         self.log = tk.Label(self.root, text="", bg=BG, fg="#c9d1d9", justify="left",
-                            anchor="w", font=("Consolas", 8), wraplength=190)
+                            anchor="w", font=self.F["log"], wraplength=int(190 * self.scale))
         self.log.pack(fill="x", padx=4)
         self.lines = []
         self.entry = tk.Entry(self.root, bg="#1d2533", fg="white", insertbackground="white",
-                              relief="flat", font=("Consolas", 10), width=18)
+                              relief="flat", font=self.F["entry"], width=18)
         self.entry.pack(fill="x", padx=4, pady=(2, 0))
         self.entry.bind("<Return>", self._on_enter)
         self.entry.bind("<Escape>", lambda e: self.entry.delete(0, "end"))
 
         self.status = tk.Label(self.root, text="conectando…", bg=BG, fg="#6b7a90",
-                               font=("Segoe UI", 7))
+                               font=self.F["status"])
         self.status.pack(fill="x")
+        grip = tk.Label(self.status, text="◢", bg=BG, fg="#6b7a90", cursor="size_nw_se",
+                        font=self.F["bar"])
+        grip.place(relx=1.0, rely=1.0, anchor="se")
+        grip.bind("<ButtonPress-1>", lambda e: setattr(self, "_g", (e.x_root, self.scale)))
+        grip.bind("<B1-Motion>", self._grip_drag)
+        grip.bind("<ButtonRelease-1>", lambda e: save_cfg(self.cfg))
 
         self._setup_mqtt()
         self._setup_hotkeys()
@@ -167,12 +188,47 @@ class App:
             return None
         try:
             from PIL import Image, ImageTk
-            im = Image.open(path).convert("RGBA").resize((ICON, ICON), Image.LANCZOS)
+            im = Image.open(path).convert("RGBA").resize((self.icon_px, self.icon_px), Image.LANCZOS)
             return ImageTk.PhotoImage(im)
         except ImportError:
             img = tk.PhotoImage(file=path)
-            f = max(1, img.width() // ICON)
+            f = max(1, img.width() // self.icon_px)
             return img.subsample(f, f)
+
+    # ---------- tamanho ----------
+    FONTS = {"bar": ("Segoe UI", 8, "normal"), "x": ("Segoe UI", 9, "bold"),
+             "lane": ("Segoe UI", 11, "bold"), "time": ("Consolas", 16, "bold"),
+             "small": ("Segoe UI", 8, "normal"), "log": ("Consolas", 8, "normal"),
+             "entry": ("Consolas", 10, "normal"), "status": ("Segoe UI", 7, "normal")}
+
+    def _apply_font_sizes(self):
+        for k, (f, s, w) in self.FONTS.items():
+            self.F[k].configure(size=max(6, round(s * self.scale)))
+        self.icon_px = max(20, round(ICON * self.scale))
+
+    def set_scale(self, s):
+        self.scale = max(0.6, min(2.5, s))
+        self.cfg["escala"] = round(self.scale, 2)
+        self._apply_font_sizes()
+        self.log.configure(wraplength=int(190 * self.scale))
+        for i, p in enumerate(self.icon_path):
+            if p:
+                self._apply_icon_quiet(i, p)
+
+    def _apply_icon_quiet(self, i, path):
+        try:
+            from PIL import Image, ImageTk
+            im = Image.open(path).convert("RGBA").resize((self.icon_px, self.icon_px), Image.LANCZOS)
+            img = ImageTk.PhotoImage(im)
+        except ImportError:
+            img = tk.PhotoImage(file=path)
+        self.set_icon(i, img)
+
+    def _grip_drag(self, e):
+        x0, s0 = self._g
+        ns = round(s0 + (e.x_root - x0) / 200, 2)
+        if abs(ns - self.scale) >= 0.05:
+            self.set_scale(ns)
 
     # ---------- arrastar ----------
     def _drag_start(self, e):
@@ -260,6 +316,11 @@ class App:
             save_cfg(self.cfg)
             self.add_log(f"apelido: {self.nick}")
             return
+        if tok and tok[0] == "tamanho" and len(tok) > 1 and tok[1].rstrip("%").isdigit():
+            self.set_scale(int(tok[1].rstrip("%")) / 100)
+            save_cfg(self.cfg)
+            self.add_log(f"tamanho {int(self.scale * 100)}%")
+            return
         if tok and tok[0] == "elo" and len(tok) > 1:
             self.lookup_elo(txt.split(None, 1)[1])
             return
@@ -298,6 +359,7 @@ class App:
                 self.cfg["linhas"][i]["cooldown"] = int(arg)
                 self._update_haste_lbl(i)
             elif arg in ("limpar", "texto"):
+                self.icon_path[i] = None
                 self.set_icon(i, None)
             elif arg in ("x", "stop", "parar"):
                 self.cancel(i, broadcast=False)
@@ -363,12 +425,13 @@ class App:
     def _apply_icon(self, i, path, cid):
         try:
             from PIL import Image, ImageTk
-            im = Image.open(path).convert("RGBA").resize((ICON, ICON), Image.LANCZOS)
+            im = Image.open(path).convert("RGBA").resize((self.icon_px, self.icon_px), Image.LANCZOS)
             img = ImageTk.PhotoImage(im)
         except ImportError:
             img = tk.PhotoImage(file=path)
-            f = max(1, img.width() // ICON)
+            f = max(1, img.width() // self.icon_px)
             img = img.subsample(f, f)
+        self.icon_path[i] = path
         self.set_icon(i, img)
         self.add_log(f"{self.cfg['linhas'][i].get('nome')} = {cid}")
 
@@ -376,7 +439,7 @@ class App:
         self.imgs[i] = img
         lbl = self.icon_lbl[i]
         if img:
-            lbl.configure(image=img, text="", width=ICON, height=ICON, bg=BG)
+            lbl.configure(image=img, text="", width=self.icon_px, height=self.icon_px, bg=BG)
         else:
             lbl.configure(image="", text=self.cfg["linhas"][i].get("nome", str(i + 1)),
                           width=4, height=2, bg="#2a3446")
