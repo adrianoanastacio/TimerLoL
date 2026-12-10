@@ -107,7 +107,17 @@ class App:
         bar.bind("<B1-Motion>", self._drag)
         bar.bind("<ButtonRelease-1>", self._drag_end)
 
+        # ---- relógio da partida ----
+        self.match_start = None
+        self.clock = tk.Label(self.root, text="⏱ partida  --:--", bg="#1d2533", fg="#c9d1d9",
+                              font=self.F["clock"], cursor="hand2", anchor="w", padx=6)
+        self.clock.pack(fill="x", padx=4, pady=(2, 2))
+        self.clock.bind("<Button-1>", lambda e: self.set_match(0) if self.match_start is None else None)
+        self.clock.bind("<Button-3>", lambda e: self.set_match(None))
+        self.clock.bind("<MouseWheel>", lambda e: self.shift_match(1 if e.delta > 0 else -1))
+
         self.imgs, self.time_lbl, self.haste_lbl, self.icon_lbl = [], [], [], []
+        self.ret_lbl = []
         self.champs = None  # nome normalizado -> id do Data Dragon
         self.dd_ver = None
         for i, linha in enumerate(self.cfg["linhas"]):
@@ -130,9 +140,15 @@ class App:
             ic.bind("<MouseWheel>", lambda e, i=i: self.cycle_haste(i, 1 if e.delta > 0 else -1))
             col = tk.Frame(row, bg=BG)
             col.pack(side="left", padx=6)
-            t = tk.Label(col, text="pronto", bg=BG, fg="#7ee787",
+            line = tk.Frame(col, bg=BG)
+            line.pack(anchor="w")
+            t = tk.Label(line, text="pronto", bg=BG, fg="#7ee787",
                          font=self.F["time"], width=6, anchor="w")
-            t.pack(anchor="w")
+            t.pack(side="left")
+            rl = tk.Label(line, text="", bg="#1d2533", fg="#ffd500", font=self.F["ret"],
+                          cursor="hand2", padx=4)
+            rl.bind("<Button-1>", lambda e, i=i: self.copy_lane(i))
+            self.ret_lbl.append(rl)
             h = tk.Label(col, text="", bg=BG, fg="#8b97a8", font=self.F["small"], anchor="w")
             h.pack(anchor="w")
             self.time_lbl.append(t)
@@ -201,7 +217,8 @@ class App:
     FONTS = {"bar": ("Segoe UI", 8, "normal"), "x": ("Segoe UI", 9, "bold"),
              "lane": ("Segoe UI", 11, "bold"), "time": ("Consolas", 16, "bold"),
              "small": ("Segoe UI", 8, "normal"), "log": ("Consolas", 8, "normal"),
-             "entry": ("Consolas", 10, "normal"), "status": ("Segoe UI", 7, "normal")}
+             "entry": ("Consolas", 10, "normal"), "status": ("Segoe UI", 7, "normal"),
+             "clock": ("Consolas", 11, "bold"), "ret": ("Consolas", 10, "bold")}
 
     def _apply_font_sizes(self):
         for k, (f, s, w) in self.FONTS.items():
@@ -264,6 +281,7 @@ class App:
         self.end[i] = time.time() + remaining
         if broadcast:
             self.send({"a": "start", "s": i, "r": remaining, "h": self.haste[i]})
+            self.copy_lane(i, quiet=True)
 
     def cancel(self, i, broadcast=True):
         self.end[i] = None
@@ -281,8 +299,21 @@ class App:
         while not self.inbox.empty():
             self.handle(self.inbox.get())
         now = time.time()
+        if self.match_start is None:
+            self.clock.configure(text="⏱ partida  --:--  (clique p/ iniciar)", fg="#8b97a8")
+        else:
+            self.clock.configure(text=f"⏱ partida  {self.fmt(now - self.match_start)}", fg="#c9d1d9")
         for i, end in enumerate(self.end):
             lbl = self.time_lbl[i]
+            rl = self.ret_lbl[i]
+            txt = self.ret_text(i)
+            if txt:
+                if rl.cget("text") != txt and not getattr(rl, "_flash", False):
+                    rl.configure(text=txt)
+                if not rl.winfo_ismapped():
+                    rl.pack(side="left", padx=(2, 0))
+            elif rl.winfo_ismapped():
+                rl.pack_forget()
             if end is None:
                 lbl.configure(text="pronto", fg="#7ee787")
                 continue
@@ -295,6 +326,57 @@ class App:
             m, s = divmod(int(rem + 0.999), 60)
             lbl.configure(text=f"{m}:{s:02d}", fg="#ff7b72" if rem <= 10 else "white")
         self.root.after(100, self.tick)
+
+    # ---------- relógio da partida ----------
+    @staticmethod
+    def fmt(sec):
+        sec = max(0, int(sec))
+        return f"{sec // 60:02d}:{sec % 60:02d}"
+
+    def set_match(self, elapsed, broadcast=True):
+        self.match_start = None if elapsed is None else time.time() - elapsed
+        if broadcast:
+            self.send({"a": "match", "e": elapsed})
+
+    def shift_match(self, d):
+        if self.match_start is not None:
+            self.set_match(time.time() - self.match_start + d)
+
+    def ret_text(self, i):
+        """Ex.: 'ADC flash 14:32' — minuto da partida em que o feitiço volta."""
+        if self.match_start is None or self.end[i] is None:
+            return ""
+        linha = self.cfg["linhas"][i]
+        nome = linha.get("nome", str(i + 1))
+        feit = " flash" if linha.get("cooldown") == 300 else ""
+        return f"{nome}{feit} {self.fmt(self.end[i] - self.match_start)}"
+
+    def copy_lane(self, i, quiet=False):
+        txt = self.ret_text(i)
+        if not txt:
+            if not quiet:
+                self.add_log("inicie o relógio da partida (clique no ⏱)")
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(txt)
+        self.root.update()
+        rl = self.ret_lbl[i]
+        rl._flash = True
+        rl.configure(text="copiado! ✓", fg="#7ee787")
+
+        def back():
+            rl._flash = False
+            rl.configure(text=self.ret_text(i), fg="#ffd500")
+        self.root.after(900, back)
+
+    @staticmethod
+    def parse_clock(s):
+        if re.fullmatch(r"\d{1,3}:\d{1,2}", s):
+            m, sec = s.split(":")
+            return int(m) * 60 + int(sec)
+        if s.isdigit():
+            return int(s)
+        return None
 
     # ---------- minichat ----------
     MODOS = {"cdbase": 0, "cdbota": 10, "cdruna": 18, "cdrunabota": 28}
@@ -317,6 +399,23 @@ class App:
             self.cfg["apelido"] = self.nick
             save_cfg(self.cfg)
             self.add_log(f"apelido: {self.nick}")
+            return
+        if tok and tok[0] in ("partida", "p"):
+            arg = tok[1] if len(tok) > 1 else ""
+            if arg == "":
+                self.set_match(0)
+                self.add_log("partida iniciada 00:00")
+            elif arg in ("x", "parar"):
+                self.set_match(None)
+                self.add_log("relógio parado")
+            elif re.fullmatch(r"[+-]\d+", arg) and self.match_start is not None:
+                self.shift_match(int(arg))
+                self.add_log(f"partida ajustada {arg}s")
+            elif self.parse_clock(arg) is not None:
+                self.set_match(self.parse_clock(arg))
+                self.add_log(f"partida em {self.fmt(self.parse_clock(arg))}")
+            else:
+                self.add_log("use: partida | partida 12:34 | partida +5 | partida x")
             return
         if tok and tok[0] == "tamanho" and len(tok) > 1 and tok[1].rstrip("%").isdigit():
             self.set_scale(int(tok[1].rstrip("%")) / 100)
@@ -367,6 +466,8 @@ class App:
                 if self.end[i] is None:          # não estava rodando: inicia já descontando
                     self.end[i] = time.time() + self._dur(i)
                 self.end[i] += d
+                if broadcast and len(alvos) == 1:
+                    self.root.after(10, self.copy_lane, i, True)
             elif arg.isdigit():
                 self.cfg["linhas"][i]["cooldown"] = int(arg)
                 self._update_haste_lbl(i)
@@ -497,6 +598,10 @@ class App:
             return
         if m.get("id") == self.me:
             return
+        if m.get("a") == "match":
+            e = m.get("e")
+            self.set_match(None if e is None else float(e), broadcast=False)
+            return
         if m.get("a") == "tank":
             if m.get("k") == "start":
                 self.open_tanques(host=False)
@@ -546,6 +651,9 @@ class App:
             return
         for i in range(len(self.end)):
             keyboard.add_hotkey(f"ctrl+shift+{i + 1}", lambda i=i: self.root.after(0, self.start, i))
+        keyboard.add_hotkey("ctrl+shift+0", lambda: self.root.after(0, self.set_match, 0))
+        for i in range(len(self.end)):
+            keyboard.add_hotkey(f"ctrl+alt+{i + 1}", lambda i=i: self.root.after(0, self.copy_lane, i))
         keyboard.add_hotkey("ctrl+shift+enter", lambda: self.root.after(0, self._focus_chat))
         keyboard.add_hotkey("ctrl+shift+q", lambda: self.root.after(0, self.quit))
 

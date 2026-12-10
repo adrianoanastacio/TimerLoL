@@ -34,11 +34,20 @@ Ctrl+Shift+Enter foca o chat. Comandos (valem nos dois PCs):
 | `nick Adriano` | define seu apelido no chat |
 | qualquer outra frase | vira mensagem no chat compartilhado |
 | `elo Nome#TAG` | mostra o elo (Solo/Duo e Flex) no chat |
+| `partida` | inicia o relógio da partida em 00:00 (ou clique no ⏱) |
+| `partida 12:34` | acerta o relógio para 12:34 |
+| `partida +5` / `partida -5` | ajusta o relógio em segundos (roda do mouse no ⏱ também) |
+| `partida x` | para o relógio (clique direito no ⏱ também) |
 | `tamanho 150` | muda o tamanho da janela (60 a 250%) — ou arraste o ◢ no canto |
 | `tanques` | abre um jogo de tanques 1v1 estilo Combat |
 | `pong` | abre um Pong 1v1 (quem digita fica na esquerda) |
 | `tetris` | abre um Tetris 1v1 nos dois PCs |
 | `ajuda` | mostra os comandos |
+
+## Relógio da partida
+Com o relógio rodando, cada timer marcado mostra ao lado o minuto em que o feitiço volta
+(ex.: `ADC flash 14:32`). Ele já vai copiado ao marcar — é só dar **Ctrl+V** no chat do jogo.
+Clique no texto amarelo (ou Ctrl+Alt+1..5) para copiar de novo.
 
 ## Controles
 - Clique esquerdo: inicia/reinicia · clique direito: cancela
